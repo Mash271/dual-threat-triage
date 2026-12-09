@@ -177,7 +177,7 @@ def render_phishing_tab():
     if "scan_history" not in st.session_state:
         st.session_state["scan_history"] = []
 
-    st.markdown("## 🎣 Phishing URL Detector")
+    st.markdown("## 🎣 Phishing! URL Detector")
     st.write("Paste a URL below to analyze its structural risk and detect zero-day phishing attempts.")
 
     mode = st.radio(

@@ -1,20 +1,27 @@
 import streamlit as st
+from main_ui import render_main_ui
+from cve.ui import render_cve_tab
 from phishing.ui import render_phishing_tab
 
-# Page Configuration
-st.set_page_config(page_title="Dual-Threat Triage System", layout="wide")
+# --- 1. Page Configuration ---
+st.set_page_config(page_title="Dual-Threat Triage System", page_icon="🛡️", layout="wide")
 
-# Main Title
-st.title("🛡️ Dual-Threat Triage System")
-st.markdown("An Explainable ML System for CVE Prioritization and Zero-Day Phishing Detection.")
+# --- 2. Session State Initialization ---
+if 'current_module' not in st.session_state:
+    st.session_state.current_module = "main"
 
-# Create Tabs (Placeholder for Aiman's CVE tab later)
-tab_phishing, tab_cve = st.tabs([" Phishing Detector", " CVE Triage (Coming Soon)"])
+# --- 3. Routing Logic ---
 
-# Render your half in the first tab
-with tab_phishing:
+# VIEW 1: Main Landing Page
+if st.session_state.current_module == "main":
+    render_main_ui()
+
+# VIEW 2: CVE Prioritization Module
+# (The sidebar with SHAP is handled inside cve/ui.py)
+elif st.session_state.current_module == "cve":
+    render_cve_tab()
+
+# VIEW 3: Phishing URL Detector Module
+# (The sidebar with Metrics is handled inside phishing/ui.py)
+elif st.session_state.current_module == "phishing":
     render_phishing_tab()
-
-# Placeholder for the second tab
-with tab_cve:
-    st.info("CVE Triage module is currently under development by the team.")

@@ -1,79 +1,93 @@
-import pandas as pd
 import os
+import re
+import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder
-
-# 1. Define paths (using the relative path that worked for you)
-INPUT_FILE = os.path.join('data', 'cve_ml_ready.csv')
+from sklearn.base import BaseEstimator, TransformerMixin
 
 
-def build_pipeline_skeleton():
-    print("=== CVE ML Pipeline Architecture Setup ===")
+# --- 1. Custom Text Cleaner ---
+class TextCleaner(BaseEstimator, TransformerMixin):
+    """Custom Scikit-learn transformer to clean raw CVE text."""
+
+    def __init__(self):
+        pass
+
+    def fit(self, X, y=None):
+        return self  # Nothing to learn from the training data for cleaning
+
+    def transform(self, X):
+        cleaned_texts = []
+        for text in X:
+            if not isinstance(text, str):
+                text = str(text)  # Handle NaN or non-string values safely
+
+            # Lowercase
+            text = text.lower()
+            # Remove special characters (keep only letters, numbers, and spaces)
+            text = re.sub(r'[^a-z0-9\s]', '', text)
+            # Remove extra whitespace
+            text = re.sub(r'\s+', ' ', text).strip()
+
+            cleaned_texts.append(text)
+        return cleaned_texts
+
+
+# --- 2. Pipeline Architecture ---
+def build_pipeline():
+    print("=== CVE ML Pipeline: Text Preprocessing & Vectorization ===\n")
+
+    # Define paths (Assuming we run this from inside the 'cve/' directory)
+    INPUT_FILE = os.path.join('data', 'cve_ml_ready.csv')
 
     if not os.path.exists(INPUT_FILE):
-        print(f"Error: {INPUT_FILE} not found. Please run cve_ml_prep.py first.")
+        print(f"Error: {INPUT_FILE} not found. Please ensure you are in the 'cve' directory.")
         return
 
-    # 2. Load the ML-ready dataset
-    print(f"Loading ML-ready dataset from {INPUT_FILE}...")
+    # Load the Week 1 ML-ready dataset
     df = pd.read_csv(INPUT_FILE)
+    print(f"1. Loaded dataset. Shape: {df.shape}")
 
-    # 3. Define Feature Columns
-    # CRITICAL: We must drop 'cvss_base_score' (or similar) to prevent DATA LEAKAGE.
-    # The model cannot use the score to predict the score!
+    # --- CRITICAL: Data Leakage Prevention ---
+    feature_cols = ['DESCRIPTION']
+    target_col = 'is_critical'
 
-    # Find the description column dynamically
-    desc_col = next((col for col in df.columns if 'description' in col.lower()), None)
-    # Find a categorical column (like vendor or product)
-    cat_col = next((col for col in df.columns if 'vendor' in col.lower() or 'product' in col.lower()), None)
+    X = df[feature_cols]
+    y = df[target_col]
 
-    if not desc_col:
-        print("Error: Could not find a description column.")
-        return
+    # Identify and print dropped columns to prove no leakage
+    dropped_cols = [col for col in df.columns if col not in feature_cols and col != target_col]
+    print(f"2. Features used: {feature_cols}")
+    print(f"3. Target variable: '{target_col}'")
+    print(f"4. Dropped columns to prevent leakage: {dropped_cols}\n")
 
-    text_features = [desc_col]
-    categorical_features = [cat_col] if cat_col else []
-
-    print(f"Text feature used: {text_features}")
-    print(f"Categorical feature used: {categorical_features}")
-
-    # 4. Branch 1: Text Processing (NLP)
-    text_transformer = TfidfVectorizer(
-        max_features=5000,
-        ngram_range=(1, 2),  # Captures 1-word and 2-word phrases (e.g., "remote execution")
-        stop_words='english'
-    )
-
-    # 5. Branch 2: Tabular Processing (Metadata)
-    if categorical_features:
-        categorical_transformer = OneHotEncoder(handle_unknown='ignore')
-    else:
-        categorical_transformer = None
-
-    # 6. Hybrid Fusion: ColumnTransformer
-    transformers = [('text', text_transformer, text_features)]
-    if categorical_transformer:
-        transformers.append(('cat', categorical_transformer, categorical_features))
-
-    preprocessor = ColumnTransformer(
-        transformers=transformers,
-        remainder='drop'  # Automatically drops ID, target, and unused columns
-    )
-
-    # 7. Final Pipeline Skeleton
-    # We define the structure now. In Week 2, we will plug in the HistGradientBoostingClassifier.
-    pipeline = Pipeline(steps=[
-        ('preprocessor', preprocessor)
-        # ('classifier', HistGradientBoostingClassifier(class_weight='balanced'))
+    # --- 3. Define the Text Processing Pipeline ---
+    text_pipeline = Pipeline([
+        ('cleaner', TextCleaner()),
+        ('tfidf', TfidfVectorizer(
+            max_features=5000,
+            ngram_range=(1, 2),
+            stop_words='english'
+        ))
     ])
 
-    # 8. Verification Output
-    print("\n✅ Pipeline architecture successfully scaffolded.")
-    print(f"Pipeline steps defined: {[step[0] for step in pipeline.steps]}")
-    print("Ready for model training in Week 2.")
+    # --- 4. Combine into ColumnTransformer ---
+    preprocessor = ColumnTransformer(
+        transformers=[
+            ('text', text_pipeline, 'DESCRIPTION')
+        ]
+    )
+
+    # --- 5. Test the Pipeline ---
+    print("5. Fitting and transforming data (this may take a few seconds)...")
+    X_processed = preprocessor.fit_transform(X)
+
+    print(f"\n=== SUCCESS ===")
+    print(f"Processed feature matrix shape: {X_processed.shape}")
+    print(f"Total unique text features (vocabulary size): {X_processed.shape[1]}")
+    print("Pipeline is ready for model training.")
 
 
 if __name__ == "__main__":
-    build_pipeline_skeleton()
+    build_pipeline()

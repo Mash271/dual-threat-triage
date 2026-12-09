@@ -13,5 +13,5 @@ venv/
 .venv/
 
 # Model artifacts (these will be big later too!)
-*.pkl
+
 *.joblib
